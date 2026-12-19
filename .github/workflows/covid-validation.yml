@@ -9,6 +9,9 @@ on:
       - "src/**"
       - "tests/**"
       - "requirements.txt"
+      - "README.md"
+      - "LICENSE"
+      - ".gitignore"
       - ".github/workflows/covid-validation.yml"
   pull_request:
     branches: [main]

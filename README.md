@@ -6,7 +6,7 @@ A reproducible exploratory analysis of historical early-pandemic COVID-19 report
 
 ## What this project does
 
-- Validates the raw dataset and country/date keys.
+- Validates the raw dataset, rejects empty inputs and non-finite numeric values, and checks country/date keys.
 - Preserves negative daily values as reported corrections instead of clipping them to zero.
 - Builds country summaries from each country's **latest available observation**, not its historical maximum.
 - Aggregates daily reported cases and deaths while exposing the number and percentage of countries reporting.
