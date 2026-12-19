@@ -22,6 +22,9 @@ def load_data(csv_path: str | Path) -> pd.DataFrame:
         raise FileNotFoundError(f"COVID dataset not found: {path}")
 
     frame = pd.read_csv(path)
+    if frame.empty:
+        raise ValueError("Dataset contains no records")
+
     missing = REQUIRED_COLUMNS.difference(frame.columns)
     if missing:
         raise ValueError(f"Dataset is missing required columns: {sorted(missing)}")
@@ -40,6 +43,8 @@ def load_data(csv_path: str | Path) -> pd.DataFrame:
         frame[column] = pd.to_numeric(frame[column], errors="coerce")
         if frame[column].isna().any():
             raise ValueError(f"Column {column!r} contains missing/non-numeric values")
+        if not pd.Series(pd.notna(frame[column]) & frame[column].map(lambda value: abs(value) != float("inf"))).all():
+            raise ValueError(f"Column {column!r} contains non-finite numeric values")
         if (frame[column] < 0).any() and column in ("total_cases", "total_deaths"):
             raise ValueError(f"Cumulative column {column!r} contains negative values")
 
@@ -56,8 +61,14 @@ def load_data(csv_path: str | Path) -> pd.DataFrame:
 
 def build_analysis(frame: pd.DataFrame) -> dict[str, pd.DataFrame]:
     """Create country snapshots, reporting-aware daily totals, and QA details."""
+    if frame.empty:
+        raise ValueError("Cannot analyze an empty dataset")
+    missing = REQUIRED_COLUMNS.difference(frame.columns)
+    if missing:
+        raise ValueError(f"Analysis input is missing required columns: {sorted(missing)}")
+
     data = frame.copy()
-    data["date"] = pd.to_datetime(data["date"])
+    data["date"] = pd.to_datetime(data["date"], errors="raise")
     data = data.sort_values(["country", "date"]).reset_index(drop=True)
 
     # Latest available observation per country; countries may have different last dates.
