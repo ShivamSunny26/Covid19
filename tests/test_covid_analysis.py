@@ -77,6 +77,24 @@ class CovidAnalysisTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing/non-numeric"):
                 load_data(self._write_csv(invalid, temp))
 
+    def test_infinite_numeric_value_is_rejected(self):
+        invalid = self.frame.copy()
+        invalid.loc[0, "new_cases"] = float("inf")
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, "non-finite"):
+                load_data(self._write_csv(invalid, temp))
+
+    def test_empty_dataset_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "empty.csv"
+            self.frame.iloc[0:0].to_csv(path, index=False)
+            with self.assertRaisesRegex(ValueError, "no records"):
+                load_data(path)
+
+    def test_empty_analysis_input_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "empty dataset"):
+            build_analysis(self.frame.iloc[0:0])
+
     def test_full_pipeline_writes_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
