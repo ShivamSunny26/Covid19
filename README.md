@@ -1,90 +1,76 @@
 # COVID-19 Global Data Analysis
 
-An exploratory data analysis project examining early COVID-19 reporting trends across countries using Python, Pandas and visualizations.
+A reproducible exploratory analysis of historical early-pandemic COVID-19 reports using Python, Pandas and Matplotlib.
 
-The analysis focuses on the initial phase of the pandemic covered by the repository's dataset (through March 2020). It is a historical data exercise, not a current public-health dashboard.
+> **Scope:** The included dataset ends on 28 March 2020. This is a historical data-analysis project, not a current public-health dashboard or a source for present-day risk decisions.
 
-## Analysis objectives
+## What this project does
 
-- Explore reported cases and deaths over time.
-- Compare early reporting trends across countries.
-- Calculate daily changes in reported case totals.
-- Examine reported case-fatality ratios.
-- Use logarithmic charts to compare series with different scales.
+- Validates the raw dataset and country/date keys.
+- Preserves negative daily values as reported corrections instead of clipping them to zero.
+- Builds country summaries from each country's **latest available observation**, not its historical maximum.
+- Aggregates daily reported cases and deaths while exposing the number and percentage of countries reporting.
+- Leaves missing reporting days as missing; it does not silently convert them to zero.
+- Measures reporting gaps and cumulative-count revisions.
+- Produces reproducible CSV summaries and four visualizations.
+- Runs automated tests and executes the notebook in GitHub Actions.
 
-## Key concepts
+## Important metric definitions
 
-**Daily growth rate**
+**Latest country total:** the cumulative total on the most recent date available for that country. Different countries may therefore have different latest report dates.
 
-`daily_growth_pct = (current_cumulative_cases - previous_cumulative_cases) / previous_cumulative_cases × 100`
+**Daily reported total:** the sum of daily `new_cases` or `new_deaths` among records present on that date. It is not guaranteed to represent every country. Always inspect `countries_reporting` and `reporting_coverage_pct`.
 
-**Reported case-fatality ratio**
+**Seven-day average:** rolling mean of observed daily reported totals. Missing dates remain missing and prevent a full seven-observation window.
 
-`reported_CFR_pct = cumulative_reported_deaths / cumulative_reported_cases × 100`
-
-These are descriptive calculations based on reported data. They should not be interpreted as infection fatality rates or as causal measures of healthcare-system performance.
-
-## Data and methodology
-
-The project uses a historical COVID-19 dataset covering multiple countries. The analysis pipeline includes:
-
-1. Inspecting column types, missing values and reporting inconsistencies.
-2. Cleaning date fields and normalizing numeric columns.
-3. Handling corrections in cumulative case counts.
-4. Deriving daily changes and descriptive ratios.
-5. Aggregating country-level and global time series.
-6. Creating charts for trends and country comparisons.
-
-Reporting practices changed over time and differed by country. Early-pandemic data is incomplete and subject to revisions, so visual patterns should be interpreted cautiously.
+**Reported case-fatality ratio (CFR):** reported cumulative deaths divided by reported cumulative cases, multiplied by 100. This is not an infection-fatality rate and is affected by testing, reporting delays, case definitions and follow-up time.
 
 ## Project structure
 
 ```text
 .
 ├── data/
-│   ├── raw/
-│   └── processed/
-├── notebooks/
-│   └── covid.ipynb
-├── outputs/
-│   └── figures/
-├── README.md
-└── LICENSE
+│   └── raw/covid.csv
+├── notebooks/covid.ipynb
+├── src/covid_analysis.py
+├── tests/test_covid_analysis.py
+├── .github/workflows/covid-validation.yml
+├── requirements.txt
+└── README.md
 ```
 
-The notebook resolves paths relative to the repository root.
-
-## Technology
-
-- Python
-- Jupyter Notebook
-- Pandas
-- NumPy
-- Matplotlib / Seaborn
+Generated CSV summaries and figures are created under the selected output directory and uploaded as a CI artifact rather than committed as stale outputs.
 
 ## Run locally
 
+Python 3.11 is recommended.
+
 ```bash
 python -m venv .venv
-```
-
-Activate the environment and install the notebook dependencies used by the project:
-
-```bash
-pip install pandas numpy matplotlib seaborn jupyter
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+python -m unittest discover -s tests -v
+python -m src.covid_analysis --input data/raw/covid.csv --output data
 jupyter notebook notebooks/covid.ipynb
 ```
 
-If the notebook uses additional packages, install those in the same environment before running it.
+Run the notebook from the repository root. It imports the same pipeline used by the tests and command-line workflow.
 
-## Limitations
+## Outputs
 
-- The dataset covers an early historical reporting window, not the entire pandemic.
-- Confirmed cases and reported deaths depend on testing, definitions and reporting practices.
-- Missing data and retrospective corrections can affect calculated daily changes.
+The pipeline writes `country_summary.csv`, `daily_reported.csv`, `data_quality.csv`, `reporting_gaps.csv`, and `analysis_metadata.json` under `data/processed/`. Figures are written to `data/figures/`.
+
+## Limitations and interpretation
+
+- The dataset is an early-pandemic snapshot, not the full COVID-19 timeline.
+- Country and regional reporting schedules differ; daily aggregates are explicitly coverage-aware.
+- Negative daily reports and decreases in cumulative counts can reflect retrospective corrections. They are retained and flagged, not silently erased.
+- Missing records do not mean zero cases or deaths.
+- Raw counts are not population-adjusted; the dataset does not include population, age, testing volume, vaccination or healthcare-capacity fields.
 - Country comparisons are descriptive and do not establish causation.
-- The analysis is not medical advice and should not be used for current risk decisions.
+- The source dataset's provenance and license should be verified against the original publisher before redistribution.
 
-## Author
+## License
 
-**Shivam Kumar** · [GitHub](https://github.com/ShivamSunny26)
+See [LICENSE](LICENSE).
