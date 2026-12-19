@@ -18,6 +18,11 @@ class CovidAnalysisTests(unittest.TestCase):
             "total_deaths": [0, 1, 0, 0],
         })
 
+    def _write_csv(self, frame, directory):
+        path = Path(directory) / "input.csv"
+        frame.to_csv(path, index=False)
+        return path
+
     def test_latest_country_observation_not_global_max(self):
         result = build_analysis(self.frame)
         row = result["country_summary"].set_index("country").loc["B"]
@@ -26,8 +31,8 @@ class CovidAnalysisTests(unittest.TestCase):
 
     def test_negative_daily_revision_is_preserved(self):
         result = build_analysis(self.frame)
-        self.assertEqual(result["data_quality"].set_index("check").loc[
-            "negative_daily_case_reports", "value"], 1)
+        quality = result["data_quality"].set_index("check")
+        self.assertEqual(quality.loc["negative_daily_case_reports", "value"], 1)
         daily = result["daily_reported"].set_index("date")
         self.assertEqual(daily.loc[pd.Timestamp("2020-01-03"), "reported_new_cases"], -1)
 
@@ -40,17 +45,37 @@ class CovidAnalysisTests(unittest.TestCase):
     def test_duplicate_country_date_is_rejected(self):
         duplicate = pd.concat([self.frame, self.frame.iloc[[0]]], ignore_index=True)
         with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "duplicate.csv"
-            duplicate.to_csv(path, index=False)
+            path = self._write_csv(duplicate, temp)
             with self.assertRaisesRegex(ValueError, "Duplicate country/date"):
                 load_data(path)
 
-    def test_missing_dates_are_not_filled_as_zero(self):
-        result = build_analysis(self.frame)
+    def test_missing_calendar_day_stays_missing(self):
+        sparse = self.frame[self.frame["country"].eq("B")].copy()
+        result = build_analysis(sparse)
         daily = result["daily_reported"].set_index("date")
-        self.assertTrue(pd.isna(daily.loc[pd.Timestamp("2020-01-02"), "reported_new_deaths"])
-                        is False)  # A has a report on this date.
+        self.assertTrue(pd.isna(daily.loc[pd.Timestamp("2020-01-02"), "reported_new_cases"]))
         self.assertEqual(len(result["reporting_gaps"]), 1)
+
+    def test_invalid_date_is_rejected(self):
+        invalid = self.frame.copy()
+        invalid.loc[0, "date"] = "not-a-date"
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, "invalid or missing date"):
+                load_data(self._write_csv(invalid, temp))
+
+    def test_negative_cumulative_total_is_rejected(self):
+        invalid = self.frame.copy()
+        invalid.loc[0, "total_cases"] = -1
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, "Cumulative column"):
+                load_data(self._write_csv(invalid, temp))
+
+    def test_missing_numeric_value_is_rejected(self):
+        invalid = self.frame.copy()
+        invalid.loc[0, "new_cases"] = None
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, "missing/non-numeric"):
+                load_data(self._write_csv(invalid, temp))
 
     def test_full_pipeline_writes_outputs(self):
         with tempfile.TemporaryDirectory() as temp:
