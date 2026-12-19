@@ -1,0 +1,45 @@
+name: COVID data pipeline validation
+
+on:
+  push:
+    branches: [main, "fix/**"]
+    paths:
+      - "data/raw/covid.csv"
+      - "notebooks/**"
+      - "src/**"
+      - "tests/**"
+      - "requirements.txt"
+      - ".github/workflows/covid-validation.yml"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run automated tests
+        run: python -m unittest discover -s tests -v
+      - name: Execute notebook against full CSV
+        run: jupyter nbconvert --to notebook --execute notebooks/covid.ipynb --output executed_covid.ipynb --output-dir .
+      - name: Run full data pipeline
+        run: python -m src.covid_analysis --input data/raw/covid.csv --output data
+      - name: Upload executed notebook and analysis outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: covid-analysis-results
+          path: |
+            executed_covid.ipynb
+            data/processed/
+            data/figures/
+          if-no-files-found: error
