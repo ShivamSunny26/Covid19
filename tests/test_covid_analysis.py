@@ -107,3 +107,31 @@ class CovidAnalysisTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_weekly_totals_and_peak_dates(self):
+        result = build_analysis(self.frame)
+        weekly = result["weekly_reported"]
+        self.assertEqual(int(weekly["reported_new_cases"].sum()), 5)
+        peaks = result["peak_analysis"].set_index("country")
+        self.assertEqual(peaks.loc["A", "peak_reported_cases"], 2)
+        self.assertEqual(str(peaks.loc["A", "peak_cases_date"].date()), "2020-01-02")
+
+    def test_growth_handles_zero_baseline_without_infinity(self):
+        frame = self.frame.copy()
+        frame.loc[0, "new_cases"] = 0
+        result = build_analysis(frame)
+        growth = result["growth_analysis"]
+        self.assertFalse(growth["cases_growth_pct"].isin([float("inf"), float("-inf")]).any())
+
+    def test_pipeline_writes_new_analysis_artifacts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            csv = root / "input.csv"
+            self.frame.to_csv(csv, index=False)
+            run_analysis(csv, root / "out")
+            processed = root / "out/processed"
+            self.assertTrue((processed / "weekly_reported.csv").exists())
+            self.assertTrue((processed / "peak_analysis.csv").exists())
+            self.assertTrue((processed / "key_insights.md").exists())
+            self.assertTrue((root / "out/figures/weekly_trends.png").exists())
