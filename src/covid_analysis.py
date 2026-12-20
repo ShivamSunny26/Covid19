@@ -8,6 +8,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
+import numpy as np
 
 REQUIRED_COLUMNS = {
     "date", "country", "new_cases", "new_deaths", "total_cases", "total_deaths"
@@ -249,7 +250,7 @@ def create_figures(results: dict[str, pd.DataFrame], figures_dir: str | Path) ->
     )
     if not heat.empty:
         fig, ax = plt.subplots(figsize=(14, 6))
-        image = ax.imshow(heat.fillna(0).to_numpy(), aspect="auto", interpolation="nearest")
+        image = ax.imshow(np.ma.masked_invalid(heat.to_numpy(dtype=float)), aspect="auto", interpolation="nearest")
         ax.set_yticks(range(len(heat.index)), labels=heat.index)
         tick_positions = list(range(0, len(heat.columns), max(1, len(heat.columns) // 8)))
         ax.set_xticks(tick_positions, labels=[heat.columns[i].strftime("%Y-%m-%d") for i in tick_positions], rotation=35, ha="right")
@@ -292,7 +293,7 @@ def run_analysis(csv_path: str | Path, output_dir: str | Path) -> dict[str, pd.D
         "",
         "Daily totals include only reports present for each date. Country reporting coverage and retrospective revisions must be considered when interpreting peaks and growth.",
     ]
-    (processed / "key_insights.md").write_text("\\n".join(insights) + "\\n", encoding="utf-8")
+    (processed / "key_insights.md").write_text("\n".join(insights) + "\n", encoding="utf-8")
 
     metadata = {
         "source_file": str(csv_path),
