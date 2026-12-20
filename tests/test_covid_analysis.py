@@ -105,10 +105,6 @@ class CovidAnalysisTests(unittest.TestCase):
             self.assertTrue((root / "out/figures/reporting_coverage.png").exists())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_weekly_totals_and_peak_dates(self):
         result = build_analysis(self.frame)
         weekly = result["weekly_reported"]
@@ -135,3 +131,7 @@ if __name__ == "__main__":
             self.assertTrue((processed / "peak_analysis.csv").exists())
             self.assertTrue((processed / "key_insights.md").exists())
             self.assertTrue((root / "out/figures/weekly_trends.png").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
