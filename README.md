@@ -12,7 +12,7 @@ A reproducible exploratory analysis of historical early-pandemic COVID-19 report
 - Aggregates daily reported cases and deaths while exposing the number and percentage of countries reporting.
 - Leaves missing reporting days as missing; it does not silently convert them to zero.
 - Measures reporting gaps and cumulative-count revisions.
-- Produces reproducible CSV summaries and four visualizations.
+- Produces country summaries, daily and weekly trends, peak dates, daily growth, reporting gaps, automated insights, and six visualizations.
 - Runs automated tests and executes the notebook in GitHub Actions.
 
 ## Important metric definitions
@@ -59,7 +59,7 @@ Run the notebook from the repository root. It imports the same pipeline used by 
 
 ## Outputs
 
-The pipeline writes `country_summary.csv`, `daily_reported.csv`, `data_quality.csv`, `reporting_gaps.csv`, and `analysis_metadata.json` under `data/processed/`. Figures are written to `data/figures/`.
+The pipeline writes `country_summary.csv`, `daily_reported.csv`, `data_quality.csv`, `reporting_gaps.csv`, `weekly_reported.csv`, `growth_analysis.csv`, `peak_analysis.csv`, `key_insights.md`, and `analysis_metadata.json` under `data/processed/`. Figures are written to `data/figures/`, including weekly trends and a top-country case heatmap.
 
 ## Limitations and interpretation
 

@@ -8,6 +8,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
+import numpy as np
 
 REQUIRED_COLUMNS = {
     "date", "country", "new_cases", "new_deaths", "total_cases", "total_deaths"
@@ -131,9 +132,50 @@ def build_analysis(frame: pd.DataFrame) -> dict[str, pd.DataFrame]:
         {"check": "country_reporting_gaps_over_1_day", "value": int(len(gap_rows)), "interpretation": "Gaps are not assumed to mean zero cases"},
     ])
 
+    # Daily growth by country. A zero previous-day value has undefined percentage growth.
+    growth = ordered[["country", "date", "new_cases", "new_deaths"]].copy()
+    grouped_growth = growth.groupby("country", sort=False)
+    growth["cases_growth_pct"] = grouped_growth["new_cases"].pct_change(fill_method=None).mul(100)
+    growth["deaths_growth_pct"] = grouped_growth["new_deaths"].pct_change(fill_method=None).mul(100)
+    growth[["cases_growth_pct", "deaths_growth_pct"]] = growth[
+        ["cases_growth_pct", "deaths_growth_pct"]
+    ].replace([float("inf"), float("-inf")], float("nan"))
+
+    # Weekly reported counts are sums of records actually present in each week.
+    weekly_source = data[["date", "country", "new_cases", "new_deaths"]].copy()
+    weekly_source["week_start"] = weekly_source["date"] - pd.to_timedelta(
+        weekly_source["date"].dt.weekday, unit="D"
+    )
+    weekly = weekly_source.groupby("week_start").agg(
+        reported_new_cases=("new_cases", "sum"),
+        reported_new_deaths=("new_deaths", "sum"),
+        countries_reporting=("country", "nunique"),
+    ).sort_index()
+    weekly["reporting_coverage_pct"] = weekly["countries_reporting"] / expected_countries * 100
+    weekly = weekly.reset_index()
+
+    # Peak dates are based on the largest single daily report per country.
+    peak_rows = []
+    for country, group in data.groupby("country", sort=False):
+        case_peak = group.loc[group["new_cases"].idxmax()]
+        death_peak = group.loc[group["new_deaths"].idxmax()]
+        peak_rows.append({
+            "country": country,
+            "peak_reported_cases": case_peak["new_cases"],
+            "peak_cases_date": case_peak["date"],
+            "peak_reported_deaths": death_peak["new_deaths"],
+            "peak_deaths_date": death_peak["date"],
+        })
+    peak_analysis = pd.DataFrame(peak_rows).sort_values(
+        "peak_reported_cases", ascending=False
+    )
+
     return {
         "country_summary": country_summary.reset_index(drop=True),
         "daily_reported": daily,
+        "weekly_reported": weekly,
+        "growth_analysis": growth.reset_index(drop=True),
+        "peak_analysis": peak_analysis.reset_index(drop=True),
         "data_quality": quality,
         "reporting_gaps": gap_rows.reset_index(drop=True),
         "country_observations": ordered,
@@ -189,6 +231,35 @@ def create_figures(results: dict[str, pd.DataFrame], figures_dir: str | Path) ->
     fig.savefig(out / "reporting_coverage.png", dpi=150)
     plt.close(fig)
 
+    weekly = results["weekly_reported"]
+    fig, ax = plt.subplots(figsize=(12, 5))
+    ax.plot(weekly["week_start"], weekly["reported_new_cases"], marker="o", label="Reported cases")
+    ax.plot(weekly["week_start"], weekly["reported_new_deaths"], marker="o", label="Reported deaths")
+    ax.set(title="Weekly reported COVID-19 cases and deaths", xlabel="Week starting", ylabel="Reported count")
+    ax.legend()
+    ax.grid(alpha=.25)
+    fig.tight_layout()
+    fig.savefig(out / "weekly_trends.png", dpi=150)
+    plt.close(fig)
+
+    # Heatmap uses the ten countries with the largest latest reported totals.
+    top_names = countries.nlargest(10, "latest_reported_total_cases")["country"].tolist()
+    observations = results["country_observations"]
+    heat = observations[observations["country"].isin(top_names)].pivot(
+        index="country", columns="date", values="new_cases"
+    )
+    if not heat.empty:
+        fig, ax = plt.subplots(figsize=(14, 6))
+        image = ax.imshow(np.ma.masked_invalid(heat.to_numpy(dtype=float)), aspect="auto", interpolation="nearest")
+        ax.set_yticks(range(len(heat.index)), labels=heat.index)
+        tick_positions = list(range(0, len(heat.columns), max(1, len(heat.columns) // 8)))
+        ax.set_xticks(tick_positions, labels=[heat.columns[i].strftime("%Y-%m-%d") for i in tick_positions], rotation=35, ha="right")
+        ax.set(title="Daily reported cases: top 10 countries/regions", xlabel="Report date", ylabel="Country/region")
+        fig.colorbar(image, ax=ax, label="Reported new cases")
+        fig.tight_layout()
+        fig.savefig(out / "country_cases_heatmap.png", dpi=150)
+        plt.close(fig)
+
 
 def run_analysis(csv_path: str | Path, output_dir: str | Path) -> dict[str, pd.DataFrame]:
     output = Path(output_dir)
@@ -198,9 +269,31 @@ def run_analysis(csv_path: str | Path, output_dir: str | Path) -> dict[str, pd.D
 
     source = load_data(csv_path)
     results = build_analysis(source)
-    for name in ("country_summary", "daily_reported", "data_quality", "reporting_gaps"):
+    for name in (
+        "country_summary", "daily_reported", "weekly_reported", "growth_analysis",
+        "peak_analysis", "data_quality", "reporting_gaps"
+    ):
         results[name].to_csv(processed / f"{name}.csv", index=False)
     create_figures(results, figures)
+
+    daily = results["daily_reported"].dropna(subset=["reported_new_cases"])
+    peak_case_day = daily.loc[daily["reported_new_cases"].idxmax()]
+    peak_death_day = daily.loc[daily["reported_new_deaths"].idxmax()]
+    top_country = results["country_summary"].iloc[0]
+    insights = [
+        "# Automated COVID-19 analysis insights",
+        "",
+        "> Historical reported data only. These observations are descriptive, not current health guidance.",
+        "",
+        f"- Highest daily reported case total in the available records: {peak_case_day['reported_new_cases']:,.0f} on {peak_case_day['date'].date()}.",
+        f"- Highest daily reported death total in the available records: {peak_death_day['reported_new_deaths']:,.0f} on {peak_death_day['date'].date()}.",
+        f"- Largest latest available country/region total: {top_country['country']} ({top_country['latest_reported_total_cases']:,.0f} cases; latest report {top_country['latest_report_date'].date()}).",
+        f"- Countries/regions represented: {int(source['country'].nunique())}.",
+        f"- Reporting gaps greater than one day: {len(results['reporting_gaps'])}.",
+        "",
+        "Daily totals include only reports present for each date. Country reporting coverage and retrospective revisions must be considered when interpreting peaks and growth.",
+    ]
+    (processed / "key_insights.md").write_text("\n".join(insights) + "\n", encoding="utf-8")
 
     metadata = {
         "source_file": str(csv_path),
